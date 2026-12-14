@@ -612,8 +612,9 @@ async function loadAccountingSummary(fromForm=false){
   ]);
   const expenses=(expensesResult.expenses||[]),payments=(expensesResult.payments||[]);
   const expensesById=new Map(expenses.map(e=>[Number(e.id),e]));
-  const paymentExpenseIds=new Set(payments.map(p=>Number(p.expense_id)));
-  const expenseMovements=payments.filter(p=>p.payment_date>=accountingStart&&p.payment_date<=accountingEnd).map(p=>({...p,source:'payment'}));
+  const activeExpensePayments=payments.filter(p=>!p.void_at);
+  const paymentExpenseIds=new Set(activeExpensePayments.map(p=>Number(p.expense_id)));
+  const expenseMovements=activeExpensePayments.filter(p=>p.payment_date>=accountingStart&&p.payment_date<=accountingEnd).map(p=>({...p,source:'payment'}));
   expenses.filter(e=>e.status==='paid'&&!paymentExpenseIds.has(Number(e.id))).forEach(e=>{
    const d=e.paid_date||e.expense_date;
    if(d>=accountingStart&&d<=accountingEnd)expenseMovements.push({expense_id:e.id,payment_date:d,amount:e.amount,method:e.method||'',reference:e.reference||'',category:e.category,concept:e.concept,supplier_name:e.supplier_name||'',source:'legacy'});

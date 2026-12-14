@@ -51,8 +51,12 @@ export async function ensureExpenseTables(){
   method TEXT NOT NULL,
   reference TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  void_reason TEXT,
+  void_by TEXT,
+  void_at TEXT
  )`).run();
+ for(const column of ['void_reason TEXT','void_by TEXT','void_at TEXT']){try{await database.prepare('ALTER TABLE expense_payments ADD COLUMN '+column).run()}catch{}}
  await database.prepare('CREATE INDEX IF NOT EXISTS expenses_date_idx ON expenses(expense_date)').run();
  await database.prepare('CREATE INDEX IF NOT EXISTS expenses_supplier_idx ON expenses(supplier_id)').run();
  await database.prepare('CREATE INDEX IF NOT EXISTS expense_payments_expense_idx ON expense_payments(expense_id)').run();
@@ -73,12 +77,15 @@ async function snapshot(){
  const sums=new Map<number,number>(),counts=new Map<number,number>();
  for(const p of payments){
   const id=Number(p.expense_id);
-  sums.set(id,(sums.get(id)||0)+Number(p.amount||0));
-  counts.set(id,(counts.get(id)||0)+1);
+  if(!p.void_at){
+   sums.set(id,(sums.get(id)||0)+Number(p.amount||0));
+   counts.set(id,(counts.get(id)||0)+1);
+  }
  }
  const enriched=expenses.map((e:any)=>{
   const id=Number(e.id),paymentSum=sums.get(id)||0;
-  const paidAmount=paymentSum>0?Math.min(Number(e.amount),paymentSum):(e.status==='paid'?Number(e.amount):0);
+  const paymentRows=payments.filter((p:any)=>Number(p.expense_id)===id);
+  const paidAmount=paymentRows.length?Math.min(Number(e.amount),paymentSum):(e.status==='paid'?Number(e.amount):0);
   const balance=Math.max(0,Number(e.amount)-paidAmount);
   const status=balance===0?'paid':paidAmount>0?'partial':'pending';
   return {...e,status,paid_amount:paidAmount,balance,payment_count:counts.get(id)||0};
@@ -134,6 +141,24 @@ export async function expensesHandle(method:string,path:string[],body:any,m:any)
   return {id,deleted:true,...await snapshot()};
  }
 
+ if(method==='POST'&&path[0]==='expenses'&&path[1]&&path[2]==='payments'&&path[3]&&path[4]==='void'){
+  const expenseId=Number(path[1]),paymentId=Number(path[3]);
+  if(!Number.isSafeInteger(expenseId)||expenseId<=0||!Number.isSafeInteger(paymentId)||paymentId<=0)fail(400,'Abono inválido');
+  const reason=str(body.reason,'motivo de anulación',500);
+  const payment:any=await database.prepare('SELECT * FROM expense_payments WHERE id=? AND expense_id=?').bind(paymentId,expenseId).first();
+  if(!payment)fail(404,'No se encontró el abono de este gasto.');
+  if(payment.void_at)return {id:paymentId,voided:true,...await snapshot()};
+  const when=now();
+  const result=await database.batch([
+   database.prepare('UPDATE expense_payments SET void_reason=?,void_by=?,void_at=? WHERE id=? AND expense_id=? AND void_at IS NULL').bind(reason,m.id,when,paymentId,expenseId),
+   database.prepare("INSERT INTO audit(id,actor,action,entity_id,created_at) SELECT ?,?,'expense_payment_voided',?,? WHERE changes()=1").bind(crypto.randomUUID(),m.id,String(paymentId),when),
+   database.prepare("UPDATE expenses SET status=CASE WHEN (SELECT COALESCE(SUM(amount),0) FROM expense_payments WHERE expense_id=? AND void_at IS NULL)>=amount THEN 'paid' WHEN (SELECT COALESCE(SUM(amount),0) FROM expense_payments WHERE expense_id=? AND void_at IS NULL)>0 THEN 'partial' ELSE 'pending' END,paid_date=CASE WHEN (SELECT COALESCE(SUM(amount),0) FROM expense_payments WHERE expense_id=? AND void_at IS NULL)>=amount THEN (SELECT MAX(payment_date) FROM expense_payments WHERE expense_id=? AND void_at IS NULL) ELSE NULL END WHERE id=?")
+    .bind(expenseId,expenseId,expenseId,expenseId,expenseId)
+  ]);
+  if(!result[0].meta.changes)fail(409,'El abono ya fue anulado o cambió. Actualiza la información.');
+  return {id:paymentId,voided:true,...await snapshot()};
+ }
+
  if(method==='POST'&&path[0]==='expenses'&&path[1]&&path[2]==='pay'){
   const id=Number(path[1]);if(!Number.isSafeInteger(id)||id<=0)fail(400,'Gasto inválido');
   const requestId=str(body.requestId,'identificador',36);
@@ -142,9 +167,9 @@ export async function expensesHandle(method:string,path:string[],body:any,m:any)
   if(prior)return {id,...await snapshot()};
   const exp:any=await database.prepare('SELECT * FROM expenses WHERE id=?').bind(id).first();
   if(!exp)fail(404,'Gasto no encontrado');
-  const paidRow:any=await database.prepare('SELECT COALESCE(SUM(amount),0) AS total FROM expense_payments WHERE expense_id=?').bind(id).first();
+  const paidRow:any=await database.prepare('SELECT COALESCE(SUM(CASE WHEN void_at IS NULL THEN amount ELSE 0 END),0) AS total,COUNT(*) AS count FROM expense_payments WHERE expense_id=?').bind(id).first();
   const paidSoFar=Number(paidRow?.total||0);
-  const legacyPaid=exp.status==='paid'&&paidSoFar===0?Number(exp.amount):paidSoFar;
+  const legacyPaid=Number(paidRow?.count||0)===0&&exp.status==='paid'?Number(exp.amount):paidSoFar;
   const balance=Math.max(0,Number(exp.amount)-legacyPaid);
   if(balance<=0)fail(409,'Este gasto ya está pagado completamente.');
   const value=amount(body.amount);

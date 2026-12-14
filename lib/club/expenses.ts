@@ -77,10 +77,8 @@ async function snapshot(){
  const sums=new Map<number,number>(),counts=new Map<number,number>();
  for(const p of payments){
   const id=Number(p.expense_id);
-  if(!p.void_at){
-   sums.set(id,(sums.get(id)||0)+Number(p.amount||0));
-   counts.set(id,(counts.get(id)||0)+1);
-  }
+  counts.set(id,(counts.get(id)||0)+1);
+  if(!p.void_at)sums.set(id,(sums.get(id)||0)+Number(p.amount||0));
  }
  const enriched=expenses.map((e:any)=>{
   const id=Number(e.id),paymentSum=sums.get(id)||0;

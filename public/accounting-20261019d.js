@@ -437,7 +437,7 @@ function paintExpenses(){
  <section class="card">
   <div class="card-head"><div><h2>Movimientos de gastos</h2><p>Consulta el valor total, lo abonado y el saldo de cada obligación.</p></div></div>
   <div class="table-wrap"><table class="roster-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Total</th><th>Abonado</th><th>Saldo</th><th>Estado</th><th>Vence</th><th></th></tr></thead><tbody>
-   ${expenses.map((e,idx)=>`<tr><td>${dateText(e.expense_date)}</td><td><strong>${esc(e.concept)}</strong><br><span class="muted">${esc(e.category)} · ${esc(e.supplier_name||'Sin proveedor')}</span>${e.notes?'<br><span class="muted">'+esc(e.notes)+'</span>':''}</td><td><strong>${money(e.amount)}</strong></td><td><strong>${money(e.paid_amount||0)}</strong></td><td><strong>${money(e.balance||0)}</strong></td><td>${expenseStatus(e)}</td><td>${Number(e.balance||0)>0?(e.due_date?dateText(e.due_date):'Sin fecha'):'—'}</td><td><div class="access-actions">${Number(e.balance||0)>0?'<button class="access-action-btn" onclick="payExpenseForm('+e.id+')">Registrar abono</button>':''}${Number(e.paid_amount||0)>0?'<button class="access-action-btn secondary" onclick="expensePaymentHistory('+e.id+')">Ver pagos</button>':''}<button type="button" class="access-action-btn secondary" data-delete-expense-index="${idx}">Eliminar</button></div></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Aún no hay gastos registrados.</div></td></tr>'}
+   ${expenses.map((e,idx)=>`<tr><td>${dateText(e.expense_date)}</td><td><strong>${esc(e.concept)}</strong><br><span class="muted">${esc(e.category)} · ${esc(e.supplier_name||'Sin proveedor')}</span>${e.notes?'<br><span class="muted">'+esc(e.notes)+'</span>':''}</td><td><strong>${money(e.amount)}</strong></td><td><strong>${money(e.paid_amount||0)}</strong></td><td><strong>${money(e.balance||0)}</strong></td><td>${expenseStatus(e)}</td><td>${Number(e.balance||0)>0?(e.due_date?dateText(e.due_date):'Sin fecha'):'—'}</td><td><div class="access-actions">${Number(e.balance||0)>0?'<button class="access-action-btn" onclick="payExpenseForm('+e.id+')">Registrar abono</button>':''}${(Number(e.payment_count||0)>0||Number(e.paid_amount||0)>0)?'<button class="access-action-btn secondary" onclick="expensePaymentHistory('+e.id+')">Ver pagos</button>':''}<button type="button" class="access-action-btn secondary" data-delete-expense-index="${idx}">Eliminar</button></div></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Aún no hay gastos registrados.</div></td></tr>'}
   </tbody></table></div>
  </section>
  <section class="card">
@@ -460,7 +460,34 @@ function paintExpenses(){
 function expensePaymentHistory(id){
  const e=(expenseData.expenses||[]).find(x=>Number(x.id)===Number(id));if(!e)return;
  const rows=expensePaymentRows(e);
- showModal('Pagos y abonos · '+esc(e.concept),`<div class="stats"><article class="stat"><div class="stat-top">Valor total</div><strong>${money(e.amount)}</strong></article><article class="stat"><div class="stat-top">Abonado</div><strong>${money(e.paid_amount||0)}</strong></article><article class="stat"><div class="stat-top">Saldo pendiente</div><strong>${money(e.balance||0)}</strong></article></div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Fecha</th><th>Valor</th><th>Medio</th><th>Referencia</th><th>Registró</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${dateText(p.payment_date)}</td><td><strong>${money(p.amount)}</strong></td><td>${esc(p.method||'—')}</td><td>${esc(p.reference||'—')}</td><td>${esc(p.recorder||'—')}</td></tr>`).join('')||'<tr><td colspan="5"><div class="empty">Aún no hay abonos registrados.</div></td></tr>'}</tbody></table></div><div class="form-actions"><button class="btn" type="button" onclick="modal.close()">Cerrar</button>${Number(e.balance||0)>0?'<button class="btn primary" type="button" onclick="payExpenseForm('+e.id+')">Registrar abono</button>':''}</div>`);
+ showModal('Pagos y abonos · '+esc(e.concept),\`<div class="stats"><article class="stat"><div class="stat-top">Valor total</div><strong>\${money(e.amount)}</strong></article><article class="stat"><div class="stat-top">Abonado vigente</div><strong>\${money(e.paid_amount||0)}</strong></article><article class="stat"><div class="stat-top">Saldo pendiente</div><strong>\${money(e.balance||0)}</strong></article></div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Fecha</th><th>Valor</th><th>Medio</th><th>Referencia</th><th>Registró</th><th>Estado</th><th>Acción</th></tr></thead><tbody>\${rows.map(p=>\`<tr><td>\${dateText(p.payment_date)}</td><td><strong>\${money(p.amount)}</strong></td><td>\${esc(p.method||'—')}</td><td>\${esc(p.reference||'—')}</td><td>\${esc(p.recorder||'—')}</td><td>\${p.void_at?'<span class="badge danger">Anulado</span>':'<span class="badge ok">Vigente</span>'}\${p.void_reason?'<br><span class="muted">Motivo: '+esc(p.void_reason)+'</span>':''}</td><td>\${!p.void_at&&Number.isSafeInteger(Number(p.id))&&String(p.id).indexOf('legacy-')!==0?'<button type="button" class="btn link" onclick="openExpensePaymentVoidModal('+Number(e.id)+','+Number(p.id)+')">Anular abono</button>':'—'}</td></tr>\`).join('')||'<tr><td colspan="7"><div class="empty">Aún no hay abonos registrados.</div></td></tr>'}</tbody></table></div><div class="form-actions"><button class="btn" type="button" onclick="modal.close()">Cerrar</button>\${Number(e.balance||0)>0?'<button class="btn primary" type="button" onclick="payExpenseForm('+e.id+')">Registrar abono</button>':''}</div>\`);
+}
+function openExpensePaymentVoidModal(expenseId,paymentId){
+ const e=(expenseData.expenses||[]).find(x=>Number(x.id)===Number(expenseId));
+ const p=(expenseData.payments||[]).find(x=>Number(x.id)===Number(paymentId)&&Number(x.expense_id)===Number(expenseId));
+ if(!e||!p||p.void_at)return toast('No se encontró un abono vigente para anular.');
+ showModal('Anular abono',\`
+  <div class="notice" style="margin-bottom:16px"><strong>Se anulará únicamente este movimiento.</strong><br>\${esc(e.concept)} · \${dateText(p.payment_date)} · \${money(p.amount)}.<br>El registro quedará en el historial con su motivo y el saldo del gasto se recalculará.</div>
+  <form id="void-expense-payment-form">
+   <label class="field full">Motivo de anulación<textarea name="reason" rows="3" maxlength="500" required placeholder="Ej. Abono registrado por duplicado."></textarea></label>
+   <div id="void-expense-payment-error"></div>
+   <div class="form-actions"><button type="button" class="btn" onclick="expensePaymentHistory(\${expenseId})">Cancelar</button><button class="btn danger" type="submit">Confirmar anulación</button></div>
+  </form>\`);
+ document.querySelector('#void-expense-payment-form').onsubmit=async ev=>{
+  ev.preventDefault();const form=ev.target,btn=form.querySelector('[type=submit]');if(btn.disabled)return;
+  const reason=new FormData(form).get('reason')?.toString().trim()||'';
+  if(!reason)return;
+  btn.disabled=true;
+  try{
+   expenseData=await api('expenses/expenses/'+expenseId+'/payments/'+paymentId+'/void','POST',{reason});
+   expensePaymentHistory(expenseId);
+   paintExpenses();
+   toast('Abono anulado. El saldo pendiente fue actualizado.');
+  }catch(err){
+   const el=document.querySelector('#void-expense-payment-error');if(el)el.innerHTML=errorBox(err.message);
+   btn.disabled=false;
+  }
+ };
 }
 function openExpenseDeleteModal(e){
  if(!e||e.id===undefined||e.id===null){toast('No se pudo identificar el gasto.');return}

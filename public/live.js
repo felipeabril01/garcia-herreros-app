@@ -137,7 +137,7 @@ function paintSessionHistory(){
  const months=[...new Set(sessionHistory.map(s=>s.date?.slice(0,7)).filter(Boolean))].sort().reverse();
  const cats=[...new Set(sessionHistory.map(s=>s.category).filter(Boolean))].sort();
  const filtered=sessionHistory.filter(s=>(sessionHistoryCategory==='Todas'||s.category===sessionHistoryCategory)&&(!sessionHistoryMonth||s.date?.startsWith(sessionHistoryMonth)));
- el.innerHTML=`<div class="toolbar" style="padding:0 20px 16px">
+ el.innerHTML=`<div style="padding:0 18px 16px"><button class="btn primary" style="width:100%" onclick="downloadAttendanceReport()">Descargar asistencia</button></div><div class="toolbar" style="padding:0 20px 16px">
   <select class="filter" aria-label="Filtrar historial por categoría" onchange="sessionHistoryCategory=this.value;paintSessionHistory()"><option ${sessionHistoryCategory==='Todas'?'selected':''}>Todas</option>${cats.map(c=>`<option ${sessionHistoryCategory===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
   <select class="filter" aria-label="Filtrar historial por mes" onchange="sessionHistoryMonth=this.value;paintSessionHistory()"><option value="" ${!sessionHistoryMonth?'selected':''}>Todos los meses</option>${months.map(m=>`<option value="${m}" ${sessionHistoryMonth===m?'selected':''}>${new Date(m+'-01T12:00:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'})}</option>`).join('')}</select>
  </div>

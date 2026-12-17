@@ -141,7 +141,33 @@ function paintSessionHistory(){
   <select class="filter" aria-label="Filtrar historial por categoría" onchange="sessionHistoryCategory=this.value;paintSessionHistory()"><option ${sessionHistoryCategory==='Todas'?'selected':''}>Todas</option>${cats.map(c=>`<option ${sessionHistoryCategory===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
   <select class="filter" aria-label="Filtrar historial por mes" onchange="sessionHistoryMonth=this.value;paintSessionHistory()"><option value="" ${!sessionHistoryMonth?'selected':''}>Todos los meses</option>${months.map(m=>`<option value="${m}" ${sessionHistoryMonth===m?'selected':''}>${new Date(m+'-01T12:00:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'})}</option>`).join('')}</select>
  </div>
+ ${admin()?'<div class="form-actions" style="justify-content:flex-end;padding:0 20px 16px"><button class="btn primary" onclick="downloadAttendanceReport()">Descargar asistencia</button></div>':''}
  ${filtered.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Categoría</th><th>Estado</th><th>Asistencia</th><th>Observación</th><th>Detalle</th></tr></thead><tbody>${filtered.map(s=>{const a=sessionAttendanceSummary(s);return `<tr><td><strong>${dateText(s.date)}</strong></td><td>${esc(s.category)}</td><td><span class="badge ${s.status==='cancelada'?'danger':s.status==='realizada'?'ok':'blue'}">${esc(sessionStatusLabel(s.status))}</span></td><td>${s.attendance_saved?`<strong>${a.present} P</strong> · ${a.absent} A${a.other?' · '+a.other+' otros':''}`:'<span class="muted">Sin lista</span>'}</td><td>${s.notes?esc(s.notes.slice(0,90))+(s.notes.length>90?'…':''):'<span class="muted">Sin observación</span>'}</td><td><button class="btn link" onclick="openSessionHistory('${s.id}')">Ver</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No hay sesiones guardadas con estos filtros.</div>'}`;
+}
+function downloadAttendanceReport(){
+ if(!admin()){toast('Esta descarga está disponible solo para administradores.');return}
+ const sessions=sessionHistory.filter(s=>s.attendance_saved&&(sessionHistoryCategory==='Todas'||s.category===sessionHistoryCategory)&&(!sessionHistoryMonth||s.date?.startsWith(sessionHistoryMonth)));
+ if(!sessions.length){toast('No hay asistencias guardadas para los filtros seleccionados.');return}
+ const csvCell=value=>{let v=String(value??'');if(/^[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+ const rows=[['Fecha','Categoría','Deportista','Asistencia','Observación del deportista','Estado del entrenamiento','Observación del entrenamiento']];
+ for(const s of sessions){
+  let att={};try{att=JSON.parse(s.attendance_json||'{}')}catch{}
+  for(const [athleteId,value] of Object.entries(att)){
+   const e=typeof value==='string'?{status:value,note:''}:value||{};
+   const p=state.athletes.find(x=>String(x.id)===String(athleteId));
+   const status=({presente:'Presente',ausente:'Ausente',tarde:'Llegó tarde',excusado:'Excusado'})[e.status]||e.status||'Sin registrar';
+   rows.push([s.date,s.category,p?.name||'Deportista',status,e.note||'',sessionStatusLabel(s.status),s.notes||'']);
+  }
+ }
+ const content='\\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\\r\\n');
+ const blob=new Blob([content],{type:'text/csv;charset=utf-8;'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ const month=sessionHistoryMonth||'todos-los-meses';
+ const category=sessionHistoryCategory==='Todas'?'todas-las-categorias':sessionHistoryCategory.replace(/[^a-z0-9]+/gi,'-');
+ a.href=url;a.download='asistencia-'+month+'-'+category+'.csv';
+ document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ toast('Archivo de asistencia descargado.');
 }
 function openSessionHistory(id){
  const s=sessionHistory.find(x=>x.id===id);if(!s)return;
